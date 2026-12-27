@@ -15,6 +15,8 @@ sys.path.insert(0, str(BASE_DIR))
 from analysis.pipeline import DEFAULT_CSV, main as generate_report  # noqa: E402
 
 
+from bot.formatting import format_report
+
 BUTTON_TEXT = "Запросить отчёт"
 
 
@@ -89,11 +91,7 @@ def handle_message(token: str, message: dict, csv_path: Path) -> None:
     try:
         send_message(token, chat_id, "Готовлю отчёт, анализирую данные через YandexGPT…")
         report = generate_report(csv_path)
-        priorities = {"high": "Высокий приоритет", "medium": "Средний приоритет", "low": "Низкий приоритет"}
-        digest = report.summary + "\n\n" + "\n\n".join(
-            f"{item.sku} — {priorities[item.priority]}\n{item.reason}\nЧто сделать: {item.recommendation}"
-            for item in report.alerts
-        )
+        digest = format_report(report)
     except (ValueError, OSError, RuntimeError) as exc:
         print(f"Ошибка построения сводки: {exc}", file=sys.stderr)
         send_message(token, chat_id, "Не удалось построить сводку. Проверьте CSV и журнал бота.")
@@ -140,6 +138,3 @@ def main() -> int:
 
 if __name__ == "__main__":
     raise SystemExit(main())
-
-
-
