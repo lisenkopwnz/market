@@ -79,7 +79,7 @@ def prepare_data(rows: list[dict[str, str]]) -> SalesData:
     return data
 
 
-def request_yandex_gpt(data: SalesData) -> Report:
+def request_single_product(data: SalesData, period_start: str, period_end: str) -> Report:
     """Ask the model to calculate metrics and return a structured report."""
     api_key = os.environ.get("YANDEX_API_KEY", "").strip()
     model_uri = os.environ.get("YANDEX_MODEL_URI", "").strip()
@@ -93,10 +93,13 @@ def request_yandex_gpt(data: SalesData) -> Report:
         "model": model_uri,
         "messages": [
             {"role": "system", "content": prompt},
-            {"role": "user", "content": data.model_dump_json()},
+            {"role": "user", "content": json.dumps({
+                "period_start": period_start, "period_end": period_end,
+                "rows": data.model_dump(mode="json")["rows"],
+            }, ensure_ascii=False)},
         ],
         "temperature": 0,
-        "max_tokens": 6000,
+        "max_tokens": 2000,
         "response_format": {
             "type": "json_schema",
             "json_schema": {"name": "store_report", "schema": Report.model_json_schema()},
@@ -130,6 +133,35 @@ def request_yandex_gpt(data: SalesData) -> Report:
     report.alerts.sort(key=lambda item: (priority_order[item.priority], item.sku))
     return report
 
+
+def request_yandex_gpt(data: SalesData) -> Report:
+    """One independent model request per SKU; no business calculations in code."""
+    grouped: dict[str, list[SalesRow]] = {}
+    for row in data.rows:
+        grouped.setdefault(row.sku, []).append(row)
+    period_start = min(row.date for row in data.rows).isoformat()
+    period_end = max(row.date for row in data.rows).isoformat()
+    metrics: list[ProductMetrics] = []
+    alerts: list[ProductAlert] = []
+    for sku, rows in sorted(grouped.items()):
+        print(f"YandexGPT: анализ {sku}", flush=True)
+        try:
+            result = request_single_product(
+                SalesData(rows=sorted(rows, key=lambda row: row.date)),
+                period_start, period_end,
+            )
+        except (ValueError, RuntimeError) as exc:
+            raise RuntimeError(f"Не удалось проанализировать {sku}: {exc}. Полный отчёт не сформирован.") from exc
+        metrics.extend(result.metrics)
+        alerts.extend(result.alerts)
+    if {item.sku for item in metrics} != set(grouped) or len(metrics) != len(grouped):
+        raise ValueError("Не для всех товаров получен ответ модели")
+    priority_order = {"high": 0, "medium": 1, "low": 2}
+    alerts.sort(key=lambda item: (priority_order[item.priority], item.sku))
+    return Report(
+        summary=f"Проверено товаров: {len(metrics)}. Требуют внимания: {len(alerts)}.",
+        metrics=metrics, alerts=alerts,
+    )
 
 def main(csv_path: Path = DEFAULT_CSV) -> Report:
     """Orchestrate reading, preparation and the AI request."""
