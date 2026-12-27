@@ -89,53 +89,12 @@ def request_single_product(data: SalesData, period_start: str, period_end: str) 
     if not api_key or not model_uri:
         raise ValueError("Данные подготовлены. Для запроса задайте YANDEX_API_KEY и YANDEX_MODEL_URI (или YANDEX_FOLDER_ID).")
     prompt = (Path(__file__).parent / "prompt.txt").read_text(encoding="utf-8")
-    body = {
-        "model": model_uri,
-        "messages": [
-            {"role": "system", "content": prompt},
-            {"role": "user", "content": json.dumps({
-                "period_start": period_start, "period_end": period_end,
-                "rows": data.model_dump(mode="json")["rows"],
-            }, ensure_ascii=False)},
-        ],
-        "temperature": 0,
-        "max_tokens": 2000,
-        "response_format": {
-            "type": "json_schema",
-            "json_schema": {"name": "store_report", "schema": Report.model_json_schema()},
-        },
-    }
-    request = Request(
-        "https://ai.api.cloud.yandex.net/v1/chat/completions",
-        data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
-        headers={"Authorization": f"Api-Key {api_key}", "Content-Type": "application/json"},
-    )
-    try:
-        with urlopen(request, timeout=90) as response:
-            result = json.load(response)
-    except HTTPError as exc:
-        raise RuntimeError(f"YandexGPT вернул HTTP {exc.code}") from exc
-    except URLError as exc:
-        raise RuntimeError("Не удалось связаться с YandexGPT") from exc
-    try:
-        report = Report.model_validate_json(result["choices"][0]["message"]["content"])
-    except (KeyError, IndexError, TypeError, ValueError) as exc:
-        raise ValueError("YandexGPT вернул ответ, не соответствующий схеме отчёта") from exc
-    known_skus = {row.sku for row in data.rows}
-    if any(alert.sku not in known_skus for alert in report.alerts):
-        raise ValueError("YandexGPT вернул SKU, которого нет в CSV")
-    metric_skus = [item.sku for item in report.metrics]
-    if len(metric_skus) != len(set(metric_skus)) or set(metric_skus) != known_skus:
-        raise ValueError("Модель должна вернуть показатели каждого SKU ровно один раз")
-    if len({item.sku for item in report.alerts}) != len(report.alerts):
-        raise ValueError("Модель вернула повторные сигналы для одного SKU")
-    priority_order = {"high": 0, "medium": 1, "low": 2}
-    report.alerts.sort(key=lambda item: (priority_order[item.priority], item.sku))
-    return report
+    from analysis.model_tools import analyze_with_tool
+    return analyze_with_tool(data, period_start, period_end, model_uri, api_key, prompt)
 
 
 def request_yandex_gpt(data: SalesData) -> Report:
-    """One independent model request per SKU; no business calculations in code."""
+    """Analyze each SKU through a model-controlled calculator call."""
     grouped: dict[str, list[SalesRow]] = {}
     for row in data.rows:
         grouped.setdefault(row.sku, []).append(row)
