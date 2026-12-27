@@ -138,5 +138,8 @@ def main(csv_path: Path = DEFAULT_CSV) -> Report:
     report = request_yandex_gpt(data)
     output = Path(__file__).resolve().parents[1] / "output" / "last_report.json"
     output.parent.mkdir(parents=True, exist_ok=True)
+    output.with_name("model_report.json").write_text(report.model_dump_json(indent=2), encoding="utf-8")
+    from analysis.verification import reconcile_report
+    report = reconcile_report(data, report)
     output.write_text(report.model_dump_json(indent=2), encoding="utf-8")
     return report
