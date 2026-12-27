@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1060" height="180" viewBox="0 0 1060 180" role="img" aria-label="Пользователь запрашивает отчёт у бота, бот читает CSV через анализатор и отвечает в чат">
+  <rect width="1060" height="180" fill="#faf8f5"/>
+  <style>text{font-family:Arial,sans-serif;fill:#242424;font-size:17px} .box{fill:#fff;stroke:#e2a36e;stroke-width:2;rx:12} .arrow{stroke:#f26a21;stroke-width:3;fill:none;marker-end:url(#head)}</style>
+  <defs><marker id="head" markerWidth="10" markerHeight="10" refX="8" refY="5" orient="auto"><path d="M0 0 L10 5 L0 10 Z" fill="#f26a21"/></marker></defs>
+  <rect class="box" x="20" y="55" width="140" height="70"/><text x="30" y="86">Кнопка</text><text x="30" y="107">в Telegram</text>
+  <path class="arrow" d="M165 90 H202"/>
+  <rect class="box" x="210" y="55" width="170" height="70"/><text x="236" y="86">Бот принимает</text><text x="252" y="107">запрос</text>
+  <path class="arrow" d="M385 90 H422"/>
+  <rect class="box" x="430" y="55" width="170" height="70"/><text x="467" y="86">CSV файл</text><text x="453" y="107">с продажами</text>
+  <path class="arrow" d="M605 90 H642"/>
+  <rect class="box" x="650" y="55" width="170" height="70"/><text x="690" y="86">Анализ</text><text x="690" y="107">и правила</text>
+  <path class="arrow" d="M825 90 H862"/>
+  <rect class="box" x="870" y="55" width="170" height="70"/><text x="920" y="86">Чат в</text><text x="903" y="107">Telegram</text>
+</svg>
