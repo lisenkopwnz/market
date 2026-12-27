@@ -29,6 +29,18 @@ class SalesData(BaseModel):
     rows: list[SalesRow] = Field(min_length=1)
 
 
+class ProductMetrics(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+    sku: str
+    total_orders: int = Field(ge=0)
+    total_revenue: float = Field(ge=0)
+    total_ad_spend: float = Field(ge=0)
+    latest_stock: int = Field(ge=0)
+    period_days: int = Field(ge=1)
+    daily_orders: float = Field(ge=0)
+    ad_share_percent: float | None = Field(ge=0)
+    stock_days: float | None = Field(ge=0)
+
 class ProductAlert(BaseModel):
     model_config = ConfigDict(extra="forbid")
     sku: str
@@ -40,6 +52,7 @@ class ProductAlert(BaseModel):
 class Report(BaseModel):
     model_config = ConfigDict(extra="forbid")
     summary: str
+    metrics: list[ProductMetrics]
     alerts: list[ProductAlert]
 
 
@@ -83,7 +96,7 @@ def request_yandex_gpt(data: SalesData) -> Report:
             {"role": "user", "content": data.model_dump_json()},
         ],
         "temperature": 0,
-        "max_tokens": 3000,
+        "max_tokens": 6000,
         "response_format": {
             "type": "json_schema",
             "json_schema": {"name": "store_report", "schema": Report.model_json_schema()},
@@ -108,6 +121,13 @@ def request_yandex_gpt(data: SalesData) -> Report:
     known_skus = {row.sku for row in data.rows}
     if any(alert.sku not in known_skus for alert in report.alerts):
         raise ValueError("YandexGPT вернул SKU, которого нет в CSV")
+    metric_skus = [item.sku for item in report.metrics]
+    if len(metric_skus) != len(set(metric_skus)) or set(metric_skus) != known_skus:
+        raise ValueError("Модель должна вернуть показатели каждого SKU ровно один раз")
+    if len({item.sku for item in report.alerts}) != len(report.alerts):
+        raise ValueError("Модель вернула повторные сигналы для одного SKU")
+    priority_order = {"high": 0, "medium": 1, "low": 2}
+    report.alerts.sort(key=lambda item: (priority_order[item.priority], item.sku))
     return report
 
 
@@ -115,5 +135,8 @@ def main(csv_path: Path = DEFAULT_CSV) -> Report:
     """Orchestrate reading, preparation and the AI request."""
     rows = read_csv(csv_path)
     data = prepare_data(rows)
-    return request_yandex_gpt(data)
-
+    report = request_yandex_gpt(data)
+    output = Path(__file__).resolve().parents[1] / "output" / "last_report.json"
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(report.model_dump_json(indent=2), encoding="utf-8")
+    return report
